@@ -1,47 +1,19 @@
-name: Build APK
-on:
-  push:
-    branches: [ main ]
-  workflow_dispatch:
+name: Build
+on: [push, pull_request]
 jobs:
-  build:
-    runs-on: ubuntu-22.04
+  build-android:
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Checkout
+        uses: actions/checkout@v2
+      - name: Build with Buildozer
+        uses: ArtemSBulgakov/buildozer-action@v1
+        id: buildozer
         with:
-          python-version: '3.10'
-      - name: Set up Java
-        uses: actions/setup-java@v4
+          workdir: test_app
+          buildozer_version: stable
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v2
         with:
-          distribution: 'temurin'
-          java-version: '17'
-      - name: Install system deps
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
-          pip install --upgrade pip
-          pip install buildozer cython==0.29.33
-      - name: Fix spec
-        run: |
-          if [ ! -f buildozer.spec ]; then buildozer init; fi
-          sed -i "s/^requirements =.*/requirements = python3,kivy/" buildozer.spec || true
-          sed -i "s/^android.api =.*/android.api = 30/" buildozer.spec || true
-          sed -i "s/^android.minapi =.*/android.minapi = 21/" buildozer.spec || true
-          sed -i "s/^android.ndk =.*/android.ndk = 25b/" buildozer.spec || true
-          sed -i "s/^#android.build_tools.*/android.build_tools = 30.0.3/" buildozer.spec || true
-          grep -E "android.(api|minapi|ndk|build_tools)|requirements" buildozer.spec || true
-      - name: Accept licenses
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          ls $ANDROID_HOME/cmdline-tools/ || true
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-30" "build-tools;30.0.3" || true
-      - name: Build APK
-        run: buildozer -v android debug
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-debug
-          path: bin/*.apk
+          name: package
+          path: ${{ steps.buildozer.outputs.filename }}
